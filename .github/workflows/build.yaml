@@ -25,6 +25,14 @@ jobs:
           python3 -c "from PIL import Image; Image.new('RGB',(96,64),(200,30,30)).save('/tmp/in.png')" 2>/dev/null || docker run --rm -v /tmp:/tmp --entrypoint python3 upscaler-service:test -c "from PIL import Image; Image.new('RGB',(96,64),(200,30,30)).save('/tmp/in.png')"
           docker run --rm -v /tmp:/tmp --entrypoint /app/runner/upscale.py upscaler-service:test -i /tmp/in.png -o /tmp/out.png -n realesr-general-x4v3 -s 2 -t 64 -v
           docker run --rm -v /tmp:/tmp --entrypoint python3 upscaler-service:test -c "from PIL import Image; im=Image.open('/tmp/out.png'); assert im.size==(192,128), im.size; print('ok', im.size)"
+      # The image shipped without display.py once and every consume pod died at
+      # startup, while the step above passed: it only exercised upscale.py.
+      # Run each script the service execs, at the path the image's env names.
+      - name: the display encoder and the runner pool work inside the image
+        run: |
+          docker run --rm -v /tmp:/tmp --entrypoint sh upscaler-service:test -c '"$UPSCALER_DISPLAY_BINARY" -i /tmp/out.png -o /tmp/out.webp -w 100 -f webp -q 80'
+          docker run --rm -v /tmp:/tmp --entrypoint python3 upscaler-service:test -c "from PIL import Image; im=Image.open('/tmp/out.webp'); assert im.format=='WEBP' and im.size[0]==100, (im.format, im.size); print('ok', im.format, im.size)"
+          docker run --rm --entrypoint python3 upscaler-service:test -c "import sys; sys.path.insert(0, '/app/runner'); import serve; print('ok serve imports')"
 
   release:
     # semantic-release builds the image from the release commit, tags it with the
