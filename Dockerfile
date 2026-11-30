@@ -17,7 +17,12 @@ FROM python:3.12-slim
 WORKDIR /app
 COPY runner/requirements.txt /app/runner/requirements.txt
 RUN pip install --no-cache-dir -r /app/runner/requirements.txt
-COPY runner/upscale.py /app/runner/upscale.py
+# Every script the service execs at runtime. Listed one by one because the
+# runner directory also holds convert.py and srvgg.py, which need torch and
+# are for converting checkpoints offline, not for this image. display.py was
+# missing from this list when UPSCALER_DISPLAY_BINARY started pointing at it,
+# and every consume pod failed at startup on the missing file.
+COPY runner/upscale.py runner/display.py runner/serve.py /app/runner/
 COPY runner/models/*.onnx /app/runner/models/
 COPY --from=builder /app/main .
 ARG VERSION
@@ -28,6 +33,6 @@ ENV VERSION=$VERSION \
     UPSCALER_MODEL=realesr-general-x4v3 \
     PORT=3000
 EXPOSE 3000
-RUN useradd -r -u 10001 upscaler && chown -R upscaler /app && chmod +x /app/runner/upscale.py
+RUN useradd -r -u 10001 upscaler && chown -R upscaler /app && chmod +x /app/runner/upscale.py /app/runner/display.py /app/runner/serve.py
 USER upscaler
 CMD ["./main", "serve"]
